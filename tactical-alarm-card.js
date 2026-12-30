@@ -2,7 +2,7 @@
  * https://github.com/airox2001/tactical-alarm-card - MIT licence.
  * One style: hi-tech / military HUD. Vanilla JS, no imports, system monospace fonts (nothing downloaded).
  * Blocks: header, core (status + DEFCON + arm), people, modes, sectors, camera feeds, camera switches, event log. */
-const ATC_VERSION = '1.0.0';
+const ATC_VERSION = '1.0.1';
 
 const ATC_T = {
   it: {
@@ -293,7 +293,7 @@ class TacticalAlarmCard extends HTMLElement {
       intrusion: c.intrusion || null, mute: c.mute || null,
       people: (c.people || []).map(o).filter(p => p.entity),
       modes: (c.modes || []).map(o).filter(p => p.entity),
-      sectors: (c.sectors || []).map(s => { const kind = kinds.includes(s.kind) ? s.kind : 'motion'; return { name: s.name, kind, items: (s.items || []).filter(i => i && (i.include || i.sensor)), auto: ATC_auto(s.auto, kind) }; }),
+      sectors: (c.sectors || []).map(s => { const kind = kinds.includes(s.kind) ? s.kind : 'motion'; return { name: s.name, kind, items: (s.items || []).filter(i => i && (i.include || i.sensor || i.online)), auto: ATC_auto(s.auto, kind) }; }),
       cameras: (c.cameras || []).map(o).filter(p => p.entity),
       camsw: (c.camera_switches || []).map(o).filter(p => p.entity),
       refresh: Math.max(2, Number(c.camera_refresh) || 5),
@@ -489,7 +489,7 @@ class TacticalAlarmCard extends HTMLElement {
       const def = { door: t.kDoor, motion: t.kMotion, camera: t.kCam }[s.kind];
       const mine = this._items.filter(x => x.sec === si);
       B['s' + si] = `<section class="blk" data-kind="${s.kind}">${head(t.sett + ' ' + ATC_p2(si + 1), s.name || def, W(() => mine.map(x => this._st(x.include)).join(), el => { const n = mine.filter(x => this._st(x.include) === 'on').length; el.innerHTML = `<b>${n}</b>/${mine.filter(x => x.include).length} ${ATC_esc(t.incl)}`; }))}<div class="rows">${mine.length ? mine.map(x =>
-        `<div class="row" data-w="${W(() => this._st(x.include) + this._stc(x.sensor) + this._st(x.online) + this._armedKey() + (x.auto ? '|' + this._fn(x.sensor) : ''), el => this._paintItem(el, x))}"><div class="rn" data-a="info" data-e="${ATC_esc(x.sensor || x.include)}"><b></b><div class="st"></div></div>${x.include ? `<button class="sw" data-a="tog" data-e="${ATC_esc(x.include)}"><i></i><span></span></button>` : x.auto ? `<span class="nw" title="${ATC_esc(t.nwT(x.link))}"><span>${ATC_esc(t.nw1)}</span><span>${ATC_esc(t.nw2)}</span></span>` : ''}</div>`).join('') : `<div class="row emp">${ATC_esc(t.none)}</div>`}</div></section>`;
+        `<div class="row" data-w="${W(() => this._st(x.include) + this._stc(x.sensor) + this._st(x.online) + this._armedKey() + (x.auto ? '|' + this._fn(x.sensor) : ''), el => this._paintItem(el, x))}"><div class="rn" data-a="info" data-e="${ATC_esc(x.sensor || x.include || x.online)}"><b></b><div class="st"></div></div>${x.include ? `<button class="sw" data-a="tog" data-e="${ATC_esc(x.include)}"><i></i><span></span></button>` : x.auto ? `<span class="nw" title="${ATC_esc(t.nwT(x.link))}"><span>${ATC_esc(t.nw1)}</span><span>${ATC_esc(t.nw2)}</span></span>` : ''}</div>`).join('') : `<div class="row emp">${ATC_esc(t.none)}</div>`}</div></section>`;
     });
 
     /* feeds */
@@ -602,7 +602,7 @@ class TacticalAlarmCard extends HTMLElement {
         else if (x.online) st = ATC_bad(on) || on.state === 'off' ? 'na' : 'live';
         else st = 'none';
         const incOn = !!inc && inc.state === 'on';
-        return { x, name: x.name || (x.auto ? this._autoName(x.sensor) : this._fn(x.sensor || x.include)), kind: x.kind, include: x.include, incOn, incBad: x.include && ATC_bad(inc), st, s, hot: this._armed && !muted && incOn && st === 'act' };
+        return { x, name: x.name || (x.auto ? this._autoName(x.sensor) : this._fn(x.sensor || x.include || x.online)), kind: x.kind, include: x.include, incOn, incBad: x.include && ATC_bad(inc), st, s, hot: this._armed && !muted && incOn && st === 'act' };
       })
     };
   }
