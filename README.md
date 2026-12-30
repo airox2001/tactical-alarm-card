@@ -23,7 +23,7 @@ snapshots, camera switches and a **24-hour event log**. A radar sweeps behind th
   - a radar with a shield that is green and open when disarmed, red and locked when armed (amber when the alarm entity is unavailable), with a sweeping beam
   - **ARMED / DISARMED** in big letters and since when
   - the **DEFCON monitor** (see below) with a one-line explanation of why it is at that level
-  - the **arm / disarm button**: tap, then tap again within 4 seconds to confirm, or keep it pressed for 1.5 seconds
+  - the **arm / disarm button**: tap, then tap again within 3 seconds to confirm, or keep it pressed for 1.5 seconds. If the alarm changes state in between, the confirmation is cancelled and nothing is sent
   - how many sensors are **in the alarm** (for example *12/15*), with one tick per sensor: green included, amber included but not responding, red triggered while armed, dark excluded
   - the **entry delay** with − / + buttons
   - a note about **auto arming** (*Arms itself when Alex and Sam are both away…*) and a warning when the **guests / sitter** mode is on
@@ -52,10 +52,10 @@ snapshots, camera switches and a **24-hour event log**. A radar sweeps behind th
 
 ## Installation
 
-**Home Assistant Marketplace (2026.11 and newer):** Settings → Marketplace, search for *Tactical Alarm Card* and install it.
-If it is not in the catalog yet, use **Add from link** with `https://github.com/airox2001/tactical-alarm-card` (type: Dashboard).
+Search for **Tactical Alarm Card** in HACS / Marketplace and install it:
 
-**HACS (2026.10 and older):** HACS → ⋮ → Custom repositories → `https://github.com/airox2001/tactical-alarm-card`, category **Dashboard**, then install *Tactical Alarm Card*.
+- **Home Assistant Marketplace (2026.11 and newer):** Settings → Marketplace, search for *Tactical Alarm Card* and install it.
+- **HACS (2026.10 and older):** open HACS, search for *Tactical Alarm Card* and download it.
 
 **Manual:** copy `tactical-alarm-card.js` to `/config/www/` and add the resource `/local/tactical-alarm-card.js` (JavaScript module) in Settings → Dashboards → Resources.
 
@@ -86,7 +86,7 @@ sectors:
 
 | Option | Default | Meaning |
 |---|---|---|
-| `alarm` | required | The master switch of the alarm: `on` means armed. Usually an `input_boolean`; a `switch` works too. The button calls `turn_on` / `turn_off` on it (any other domain uses `homeassistant.turn_on` / `turn_off`). If it is unavailable the card shows *UNKNOWN* and the button is greyed out |
+| `alarm` | required | The master switch of the alarm: `on` means armed. Usually an `input_boolean`; a `switch` works too. The button calls `turn_on` / `turn_off` on it (any other domain uses `homeassistant.turn_on` / `turn_off`). If it is unavailable the card shows *UNKNOWN* and the button is greyed out; if the entity does not exist (a typo, a renamed helper) it also says *Entity not found: <id>*, until the entity appears |
 | `lang` | `it` | Language of the labels: `it` or `en` |
 | `name` | *Security system · Home* (`en`) / *Sistema di sicurezza · Casa* (`it`) | Title in the header |
 | `entry_delay` | none | An `input_number` with the entry delay in seconds. Adds the − / + buttons (they use the entity's `step`, `min` and `max`, by default 15, 0 and 300) and the countdown at DEFCON 2 |
@@ -115,7 +115,9 @@ sectors:
 | `desc` | none | A short line under the name |
 | `warn` | `off` | When the button turns **amber**: `off` = when the entity is off (good for things that should stay on, such as intrusion alerts), `on` = when it is on (good for the guests / sitter mode), `none` = never |
 
-Turning off the `intrusion` or `auto_arm` automation asks for a second tap within 3 seconds.
+Turning off the `intrusion` or `auto_arm` automation asks for a second tap within 3 seconds. The second tap turns it off
+(never a toggle), and the confirmation is cancelled if the entity changes state in between. The same holds for the
+INCLUDED / EXCLUDED button of an included sensor while armed.
 
 ### Sectors
 
@@ -358,7 +360,7 @@ militare scuro e verde, con un radar che gira dietro lo scudo.
 
 **Cosa mostra**
 
-- Lo **stato** (ARMATO / DISARMATO), il pulsante **Inserisci / Disinserisci** (tocca e conferma entro 4 secondi, oppure tieni premuto) e il **ritardo di ingresso** con − / +
+- Lo **stato** (ARMATO / DISARMATO), il pulsante **Inserisci / Disinserisci** (tocca e conferma entro 3 secondi, oppure tieni premuto; se l'allarme cambia stato nel frattempo la conferma si annulla) e il **ritardo di ingresso** con − / +
 - Il **livello di allerta DEFCON**: 5 tutto tranquillo, 4 attenzione (una porta aperta, un sensore che non risponde, nessuno in casa), 3 allarme inserito e tutto quieto, 2 un sensore è scattato e corre il ritardo di ingresso, 1 ritardo scaduto
 - Le **persone** (in casa, fuori, in quale zona) e le **modalità** (per esempio *Ospiti o baby sitter in casa*, inserimento automatico, avvisi di intrusione)
 - I **settori** di sensori (porte e finestre, movimento, telecamere): ogni riga ha l'interruttore **INCLUSO / ESCLUSO**. Con `auto:` i sensori porta e finestra nuovi compaiono da soli
@@ -367,9 +369,8 @@ militare scuro e verde, con un radar che gira dietro lo scudo.
 **Attenzione:** la scheda è un pannello di comando, non un allarme. Sirene e notifiche le fanno le tue automazioni
 (ci sono due esempi più sopra, in *Helpers and automations*). Chi vede la plancia può disinserire: non c'è un PIN.
 
-**Installazione:** Impostazioni → Marketplace, cerca *Tactical Alarm Card* e installala.
-Se non c'è ancora, aggiungila da link (**Add from link**) con `https://github.com/airox2001/tactical-alarm-card` (tipo: Dashboard).
-Con HACS (Home Assistant 2026.10 e precedenti): HACS → ⋮ → Repository personalizzati, stesso link, categoria **Dashboard**.
+**Installazione:** cerca **Tactical Alarm Card** in HACS / Marketplace e installala
+(Impostazioni → Marketplace da Home Assistant 2026.11; con HACS, nelle versioni precedenti, apri HACS e cercala).
 
 **Configurazione:** meglio in una vista di tipo **panel**. Aggiungi scheda → Manuale, poi incolla:
 
@@ -393,6 +394,7 @@ sectors:
 ```
 
 Le scritte sono in italiano; con `lang: en` diventano in inglese. Tutte le altre opzioni sono nelle tabelle più sopra.
+Se l'entità `alarm` non esiste (errore di battitura o helper rinominato) la scheda scrive *Entità non trovata: <id>*.
 
 ## License
 

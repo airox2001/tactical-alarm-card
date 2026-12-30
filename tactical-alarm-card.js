@@ -2,7 +2,7 @@
  * https://github.com/airox2001/tactical-alarm-card - MIT licence.
  * One style: hi-tech / military HUD. Vanilla JS, no imports, system monospace fonts (nothing downloaded).
  * Blocks: header, core (status + DEFCON + arm), people, modes, sectors, camera feeds, camera switches, event log. */
-const ATC_VERSION = '1.0.1';
+const ATC_VERSION = '1.0.2';
 
 const ATC_T = {
   it: {
@@ -11,7 +11,7 @@ const ATC_T = {
     kDoor: 'Porte e finestre', kMotion: 'Movimento', kCam: 'Telecamere',
     status: "Stato dell'allarme", armed: 'ARMATO', disarmed: 'DISARMATO', unk: 'SCONOSCIUTO', since: 'dalle',
     arm: 'INSERISCI ALLARME', disarm: 'DISINSERISCI ALLARME', cArm: 'CONFERMA INSERIMENTO', cDis: 'CONFERMA DISINSERIMENTO',
-    hint: 'tocca, poi conferma · o tieni premuto', hintC: 'tocca di nuovo entro 4 secondi', send: 'INVIO IN CORSO…', hintS: 'attendo la risposta di Home Assistant',
+    hint: 'tocca, poi conferma · o tieni premuto', hintC: 'tocca di nuovo entro 3 secondi', nf: 'Entità non trovata', send: 'INVIO IN CORSO…', hintS: 'attendo la risposta di Home Assistant',
     inAl: "Sensori nell'allarme", inAlS: 'porte, movimento e telecamere', delay: 'Ritardo di ingresso', delayS: 'per disinserire al rientro',
     autoOn: n => n.length === 1 ? `Si inserisce da solo quando ${n[0]} esce di casa, e si disinserisce al rientro.` : `Si inserisce da solo quando ${ATC_and(n, 'e')} sono ${n.length === 2 ? 'entrambi' : 'tutti'} fuori casa, e si disinserisce al rientro.`,
     autoOff: "Inserimento automatico spento: l'allarme si inserisce solo a mano.",
@@ -46,7 +46,7 @@ const ATC_T = {
     kDoor: 'Doors and windows', kMotion: 'Motion', kCam: 'Cameras',
     status: 'Alarm status', armed: 'ARMED', disarmed: 'DISARMED', unk: 'UNKNOWN', since: 'since',
     arm: 'ARM ALARM', disarm: 'DISARM ALARM', cArm: 'CONFIRM ARMING', cDis: 'CONFIRM DISARMING',
-    hint: 'tap, then confirm · or hold', hintC: 'tap again within 4 seconds', send: 'SENDING…', hintS: 'waiting for Home Assistant',
+    hint: 'tap, then confirm · or hold', hintC: 'tap again within 3 seconds', nf: 'Entity not found', send: 'SENDING…', hintS: 'waiting for Home Assistant',
     inAl: 'Sensors in the alarm', inAlS: 'doors, motion and cameras', delay: 'Entry delay', delayS: 'time to disarm when back',
     autoOn: n => n.length === 1 ? `Arms itself when ${n[0]} leaves home, and disarms on return.` : `Arms itself when ${ATC_and(n, 'and')} are ${n.length === 2 ? 'both' : 'all'} away, and disarms when someone is back.`,
     autoOff: 'Auto arming is off: the alarm arms only by hand.',
@@ -148,7 +148,7 @@ button:focus-visible,[data-a]:focus-visible{outline:2px solid var(--g);outline-o
 .big{font:800 29px/1.05 var(--mono);letter-spacing:.05em;color:var(--g);text-shadow:0 0 14px rgba(75,224,138,.35);margin:6px 0 5px;cursor:pointer;overflow-wrap:anywhere}
 .armed .big{color:var(--r);text-shadow:0 0 14px rgba(255,83,83,.4)}
 .unk .big{color:var(--a);text-shadow:none;font-size:22px}
-.since{font:500 12px/1.3 var(--mono);color:var(--tx2)}
+.since{font:500 12px/1.3 var(--mono);color:var(--tx2);overflow-wrap:anywhere}
 /* DEFCON */
 .dc{border:1px solid var(--line2);background:rgba(4,7,5,.7);padding:9px 9px 10px}
 .dch{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font:600 10.5px/1.2 var(--mono);letter-spacing:.15em;text-transform:uppercase;color:var(--tx2);margin:0 1px 8px}
@@ -180,7 +180,7 @@ button:focus-visible,[data-a]:focus-visible{outline:2px solid var(--g);outline-o
 .arm.cf .ah{color:#08100b}
 .arm.cf::before,.arm.cf::after{background:repeating-linear-gradient(135deg,#08100b 0 4px,transparent 4px 9px);opacity:.35}
 .arm .bar{position:absolute;left:0;bottom:0;height:4px;width:100%;background:#08100b;opacity:.55;transform-origin:left;display:none}
-.arm.cf .bar{display:block;animation:atc-cd 4s linear forwards}
+.arm.cf .bar{display:block;animation:atc-cd 3s linear forwards}
 .arm.snd{opacity:.65;cursor:progress}
 .arm:disabled{opacity:.45;cursor:not-allowed}
 .kv{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid var(--line)}
@@ -303,6 +303,7 @@ class TacticalAlarmCard extends HTMLElement {
     this._c.hasAuto = this._c.sectors.some(s => s.auto);
     this._t = ATC_T[lang];
     this._built = false; this._last = {}; this._auto = []; this._autoKey = null; this._autoSig = null;
+    this._confirm = 0; this._want = null; this._wantE = null; this._tc = null; this._tcX = null;
     if (this._hass) { this._autoCheck(); this._build(); this._update(); }
   }
 
@@ -354,16 +355,25 @@ class TacticalAlarmCard extends HTMLElement {
     const d = id.split('.')[0];
     const c = this._c, inc = this._items.some(x => x.include === id);
     const risky = (id === c.intrusion && s.state === 'on') || (id === c.auto && s.state === 'on') || (inc && this._armed && s.state === 'on');
-    if (risky && el) {
-      const now = Date.now();
-      if (!(this._tc && this._tc.id === id && now < this._tc.until)) {
-        this._tcClear();
-        const sp = el.querySelector('span');
-        this._tc = { id, el, until: now + 3000, txt: sp ? sp.textContent : '' };
-        el.classList.add('cf'); if (sp) sp.textContent = this._t.tapC; el.title = this._t.tapCl; el.setAttribute('aria-label', this._t.tapCl);
-        return;
-      }
+    // a confirmation cancelled by a state change: the tap that would have confirmed it sends nothing
+    const x = this._tcX; this._tcX = null;
+    if (x && x.id === id && Date.now() < x.until) return;
+    const tc = this._tc;
+    if (tc && tc.id === id && Date.now() < tc.until) {
+      // second tap: send exactly the command armed by the first tap, only if the entity has not changed since
       this._tcClear();
+      if (tc.k !== this._stc(id)) return;
+      this._call(tc.cmd[0], tc.cmd[1], { entity_id: id });
+      if (el) { el.classList.add('pend'); this._pend.set(el, Date.now()); }
+      return;
+    }
+    if (risky && el) {
+      this._tcClear();
+      const sp = el.querySelector('span');
+      const cmd = d === 'automation' || ['input_boolean', 'switch', 'light', 'fan', 'siren'].includes(d) ? [d, 'turn_off'] : ['homeassistant', 'turn_off'];
+      this._tc = { id, el, until: Date.now() + 3000, txt: sp ? sp.textContent : '', k: this._stc(id), cmd };
+      el.classList.add('cf'); if (sp) sp.textContent = this._t.tapC; el.title = this._t.tapCl; el.setAttribute('aria-label', this._t.tapCl);
+      return;
     }
     if (d === 'automation') this._call('automation', s.state === 'on' ? 'turn_off' : 'turn_on', { entity_id: id });
     else if (['input_boolean', 'switch', 'light', 'fan', 'siren'].includes(d)) this._call(d, 'toggle', { entity_id: id });
@@ -536,8 +546,8 @@ class TacticalAlarmCard extends HTMLElement {
       arm.addEventListener('pointerdown', ev => {
         this._suppress = false;
         if (ev.button > 0 || this._sending || arm.disabled) return;
-        stop(); void arm.offsetWidth; arm.classList.add('hold'); const want = this._armed ? 'off' : 'on';
-        this._holdT = setTimeout(() => { this._holdT = null; arm.classList.remove('hold'); this._suppress = true; this._fireArm(want); }, 1500);
+        stop(); void arm.offsetWidth; arm.classList.add('hold'); const want = this._armed ? 'off' : 'on', ent = this._c.alarm;
+        this._holdT = setTimeout(() => { this._holdT = null; arm.classList.remove('hold'); this._suppress = true; this._fireArm(want, ent); }, 1500);
       });
       ['pointerup', 'pointerleave', 'pointercancel'].forEach(e => arm.addEventListener(e, stop));
       arm.addEventListener('contextmenu', ev => ev.preventDefault());
@@ -607,8 +617,10 @@ class TacticalAlarmCard extends HTMLElement {
     };
   }
 
+  _tcCheck() { const k = this._tc; if (k && this._stc(k.id) !== k.k) { this._tcClear(); this._tcX = { id: k.id, until: k.until }; } }
   _update() {
     if (!this._built || !this._hass) return;
+    this._tcCheck();
     let ch = false;
     for (const id of this._ids) { const s = this._hass.states[id]; if (s !== this._last[id]) { this._last[id] = s; ch = true; } }
     if (ch || !this._d) { this._derive(); this._render(false); this._logCheck(); }
@@ -626,7 +638,7 @@ class TacticalAlarmCard extends HTMLElement {
   /* ---------- painters ---------- */
   _paintStatus(el) {
     const t = this._t, A = this._s(this._c.alarm);
-    el.innerHTML = `<div class="big" data-a="info" data-e="${ATC_esc(this._c.alarm)}">${this._unk ? t.unk : this._armed ? t.armed : t.disarmed}</div><div class="since">${A && !this._unk ? ATC_esc(t.since + ' ' + this._since(A.last_changed)) : '—'}</div>`;
+    el.innerHTML = `<div class="big" data-a="info" data-e="${ATC_esc(this._c.alarm)}">${this._unk ? t.unk : this._armed ? t.armed : t.disarmed}</div><div class="since">${!A ? ATC_esc(t.nf + ': ' + this._c.alarm) : !this._unk ? ATC_esc(t.since + ' ' + this._since(A.last_changed)) : '—'}</div>`;
   }
 
   _dcCalc() {
@@ -676,14 +688,15 @@ class TacticalAlarmCard extends HTMLElement {
   }
   _armTap() {
     if (this._sending || this._unk) return;
-    if (this._confirm && Date.now() < this._confirm) { this._fireArm(this._want); return; }
-    this._confirm = Date.now() + 4000; this._want = this._armed ? 'off' : 'on'; this._render(true);
+    if (this._confirm && Date.now() < this._confirm) { this._fireArm(this._want, this._wantE); return; }
+    this._confirm = Date.now() + 3000; this._want = this._armed ? 'off' : 'on'; this._wantE = this._c.alarm; this._render(true);
   }
-  _fireArm(want) {
-    if (want && want !== (this._armed ? 'off' : 'on')) { this._confirm = 0; this._want = null; this._render(true); return; }
-    const id = this._c.alarm, d = id.split('.')[0];
-    this._confirm = 0; this._sending = Date.now(); this._sentKey = this._armedKey();
-    this._call(['input_boolean', 'switch'].includes(d) ? d : 'homeassistant', this._armed ? 'turn_off' : 'turn_on', { entity_id: id });
+  _fireArm(want, id) {
+    // sends the command chosen at the first tap (or at the start of the hold), on the entity of that moment
+    if (!want || id !== this._c.alarm || want !== (this._armed ? 'off' : 'on')) { this._confirm = 0; this._want = null; this._render(true); return; }
+    const d = id.split('.')[0];
+    this._confirm = 0; this._want = null; this._sending = Date.now(); this._sentKey = this._armedKey();
+    this._call(['input_boolean', 'switch'].includes(d) ? d : 'homeassistant', 'turn_' + want, { entity_id: id });
     this._render(true);
   }
   _step(dir) {
@@ -835,6 +848,7 @@ class TacticalAlarmCard extends HTMLElement {
     this._clock();
     if (this._confirm && now > this._confirm) this._confirm = 0;
     if (this._tc && now > this._tc.until) this._tcClear();
+    this._tcCheck();
     if (this._sending && now - this._sending > 8000) this._sending = 0;
     this._pend.forEach((t0, el) => { if (now - t0 > 6000) { el.classList.remove('pend'); this._pend.delete(el); } });
     if (this._hass && this._d) this._render(true);
